@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SkiGrok CCC Planner | Lee Canyon</title>
+<style>
+  :root {
+    --navy: #142850;
+    --blue: #2962a3;
+    --light-blue: #dcebfa;
+    --dark: #282828;
+    --gray: #646464;
+    --light-gray: #f0f0f0;
+    --green: #228b22;
+    --red: #b42828;
+    --orange: #d27814;
+    --white: #ffffff;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f5f7fa; color: var(--dark); }
+
+  /* Header */
+  .header { background: var(--navy); color: white; padding: 12px 24px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+  .header h1 { font-size:20px; font-weight:700; }
+  .header h1 span { color: #6ab0ff; font-weight:400; }
+  .header .subtitle { font-size:12px; color:#8ab4e8; }
+
+  /* Layout */
+  .container { display:flex; gap:0; min-height:calc(100vh - 50px); }
+  .sidebar { width:55%; overflow-y:auto; max-height:calc(100vh - 50px); padding:16px; background:#fff; border-right:1px solid #ddd; }
+  .main-panel { width:45%; overflow-y:auto; max-height:calc(100vh - 50px); padding:16px; position:sticky; top:50px; }
+
+  /* Category sections */
+  .category { margin-bottom:16px; }
+  .category-header { background: var(--navy); color:white; padding:8px 12px; border-radius:6px 6px 0 0; font-size:13px; font-weight:600; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
+  .category-header:hover { background: var(--blue); }
+  .category-header .toggle { font-size:10px; }
+  .category-body { border:1px solid #ddd; border-top:none; border-radius:0 0 6px 6px; }
+  .category-body.collapsed { display:none; }
+
+  /* Project rows */
+  .project-row { display:flex; align-items:center; padding:8px 10px; border-bottom:1px solid #eee; font-size:12px; transition: background 0.15s; }
+  .project-row:hover { background: var(--light-blue); }
+  .project-row:last-child { border-bottom:none; }
+  .project-name { flex:1; min-width:0; }
+  .project-name .name { font-weight:600; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .project-name .desc { font-size:10px; color:var(--gray); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .project-status { width:90px; text-align:center; font-size:10px; padding:2px 6px; border-radius:10px; margin:0 6px; white-space:nowrap; }
+  .status-existing { background:#e8f5e9; color:#2e7d32; }
+  .status-construction { background:#fff3e0; color:#e65100; }
+  .status-planned { background:#e3f2fd; color:#1565c0; }
+  .status-nepa { background:#fce4ec; color:#c62828; }
+  .project-impacts { display:flex; gap:4px; margin:0 6px; }
+  .impact-badge { font-size:9px; padding:1px 5px; border-radius:8px; white-space:nowrap; }
+  .impact-lift { background:#e8eaf6; color:#283593; }
+  .impact-trail { background:#e8f5e9; color:#1b5e20; }
+  .impact-parking { background:#fff8e1; color:#f57f17; }
+  .impact-fb { background:#fce4ec; color:#880e4f; }
+  .impact-ops { background:#f3e5f5; color:#6a1b9a; }
+  .year-select { width:80px; padding:4px 6px; border:1px solid #ccc; border-radius:4px; font-size:11px; background:white; }
+  .year-select.set { border-color: var(--blue); background: var(--light-blue); font-weight:600; }
+
+  /* Results panel */
+  .results-section { margin-bottom:16px; }
+  .results-section h3 { font-size:14px; color:var(--navy); margin-bottom:8px; padding-bottom:4px; border-bottom:2px solid var(--blue); }
+  .summary-cards { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin-bottom:12px; }
+  .summary-card { background:white; border:1px solid #ddd; border-radius:8px; padding:10px; text-align:center; }
+  .summary-card.highlight { border-color: var(--blue); background: var(--light-blue); }
+  .summary-card .label { font-size:10px; color:var(--gray); text-transform:uppercase; letter-spacing:0.5px; }
+  .summary-card .value { font-size:22px; font-weight:700; color:var(--navy); margin:4px 0; }
+  .summary-card .sub { font-size:10px; color:var(--gray); }
+  .summary-card .value.green { color: var(--green); }
+  .summary-card .value.red { color: var(--red); }
+
+  /* CCC Table */
+  .ccc-table { width:100%; border-collapse:collapse; font-size:11px; margin-bottom:12px; }
+  .ccc-table th { background:var(--navy); color:white; padding:6px 8px; text-align:center; font-weight:600; position:sticky; top:0; }
+  .ccc-table td { padding:5px 8px; text-align:center; border-bottom:1px solid #eee; }
+  .ccc-table tr:nth-child(even) { background:#fafafa; }
+  .ccc-table .binding { background:#fee; color:var(--red); font-weight:700; }
+  .ccc-table .overall { font-weight:700; background: var(--light-blue); }
+  .ccc-table td.year-col { font-weight:600; text-align:left; background:#f5f5f5; }
+
+  /* Chart */
+  .chart-container { background:white; border:1px solid #ddd; border-radius:8px; padding:12px; margin-bottom:12px; }
+  canvas { width:100% !important; }
+
+  /* Projects completed per year */
+  .year-projects { background:white; border:1px solid #ddd; border-radius:8px; padding:10px; margin-bottom:8px; }
+  .year-projects h4 { font-size:12px; color:var(--navy); margin-bottom:6px; }
+  .year-projects .proj-list { font-size:10px; color:var(--gray); }
+  .year-projects .proj-item { padding:2px 0; border-bottom:1px solid #f5f5f5; }
+
+  /* Legend */
+  .legend { display:flex; gap:12px; flex-wrap:wrap; margin:8px 0; }
+  .legend-item { display:flex; align-items:center; gap:4px; font-size:10px; }
+  .legend-color { width:12px; height:12px; border-radius:2px; }
+
+  /* Responsive */
+  @media (max-width: 1200px) {
+    .container { flex-direction:column; }
+    .sidebar, .main-panel { width:100%; max-height:none; position:static; }
+  }
+
+  /* Print */
+  @media print {
+    .sidebar { display:none; }
+    .main-panel { width:100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>SkiGrok <span>| CCC Capital Planner</span></h1>
+    <div class="subtitle">Lee Canyon Resort | Master Development Plan</div>
+  </div>
+  <div style="text-align:right">
+    <button onclick="resetAll()" style="padding:5px 12px;border:1px solid #6ab0ff;background:transparent;color:#6ab0ff;border-radius:4px;cursor:pointer;font-size:11px;">Reset All</button>
+    <button onclick="autoFillStrategicPlan()" style="padding:5px 12px;border:1px solid #6ab0ff;background:#6ab0ff;color:var(--navy);border-radius:4px;cursor:pointer;font-size:11px;margin-left:4px;">Auto-Fill Strategic Plan</button>
+  </div>
+</div>
+
+<div class="container">
+  <div class="sidebar" id="projectList"></div>
+  <div class="main-panel" id="resultsPanel"></div>
+</div>
+
+<script>
+// ============================================================
+// PROJECT DATABASE
+// ============================================================
+const BASELINE = {
+  liftCCC: 2020,
+  trailCCC: 1406,
+  parkingCCC: 2260,
+  fbCCC: 1435,
+  operatingDays: 150,
+  utilizationRate: 0.342,
+  rpsv: 72.38,
+};
+
+const PROJECTS = [
+  // ===== LIFTS & TERRAIN =====
+  {
+    id:"lift8", name:"Lift 8 + Westbowl Terrain (Pod 8)", category:"Lifts & Terrain",
+    desc:"DC4 2,400 pph, 609 ft vert. ~40 ac new blue terrain. Doubles blue-level terrain. NEPA approved.",
+    status:"construction", nepa:true, stratYear:2026,
+    liftCCC:390, trailCCC:450, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"bluebird_up", name:"Bluebird Lift Upgrade (C4 → DC4)", category:"Lifts & Terrain",
+    desc:"Detachable quad, 1,000 fpm. 10% capacity becomes up-mountain feeder. Enables upper mtn lifts.",
+    status:"planned", nepa:true, stratYear:2028,
+    liftCCC:-130, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"sherwood_up", name:"Sherwood Upgrade + Extension (C3 → DC4)", category:"Lifts & Terrain",
+    desc:"Triple→detachable quad. Top terminal +160 ft higher (9,460 ft). 2,400 pph. Requires new NEPA.",
+    status:"nepa", nepa:false, stratYear:2027,
+    liftCCC:130, trailCCC:80, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"lift7", name:"Lift 7 (New C4 Quad)", category:"Lifts & Terrain",
+    desc:"Fixed quad, 1,800 pph, 771 ft vert to 9,409 ft. Advanced/intermediate terrain pod (19.67 ac).",
+    status:"planned", nepa:false, stratYear:2028,
+    liftCCC:410, trailCCC:175, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"lift10", name:"Lift 10 Mid-Ridge (New C4 Quad)", category:"Lifts & Terrain",
+    desc:"Fixed quad, 1,500 pph, 1,199 ft vert to 10,363 ft. Expert terrain pod (20.44 ac). Requires NEPA.",
+    status:"nepa", nepa:false, stratYear:2029,
+    liftCCC:410, trailCCC:102, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"pointe", name:"Pointe Lift (New DC4)", category:"Lifts & Terrain",
+    desc:"Detachable quad, 2,200 pph, 1,135 ft vert to 10,103 ft. Expert terrain (20.64 ac).",
+    status:"planned", nepa:false, stratYear:2029,
+    liftCCC:440, trailCCC:103, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"ridge", name:"Ridge Lift (New DC4)", category:"Lifts & Terrain",
+    desc:"Detachable quad, 1,800 pph, 1,750 ft vert to 10,950 ft. 'Freedom to Ski from the Ridge.' 39.82 ac expert. Requires NEPA.",
+    status:"nepa", nepa:false, stratYear:2029,
+    liftCCC:530, trailCCC:199, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"summit", name:"Summit Tram (T100 Aerial Tram)", category:"Lifts & Terrain",
+    desc:"100-person tram, 1,000 pph, 2,610 ft vert to 11,268 ft. 'Freedom to Ski from the Peak.' 50% scenic access. 13.77 ac.",
+    status:"planned", nepa:false, stratYear:2028,
+    liftCCC:280, trailCCC:69, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"lift9", name:"Lift 9 (New C4 Quad)", category:"Lifts & Terrain",
+    desc:"Fixed quad, 2,000 pph, 933 ft vert to 10,187 ft. Expert/advanced terrain (15.45 ac).",
+    status:"planned", nepa:false, stratYear:2030,
+    liftCCC:440, trailCCC:120, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"conveyor", name:"300-ft Conveyor Lift (Rabbit Peak)", category:"Lifts & Terrain",
+    desc:"New beginner conveyor. Construction Sept 2025, opens Nov 2025. First-time experience zone.",
+    status:"construction", nepa:true, stratYear:2025,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"rope_tow", name:"Terrain Park Rope Tow", category:"Lifts & Terrain",
+    desc:"Dedicated terrain park uphill transport. Target December 2025.",
+    status:"planned", nepa:true, stratYear:2025,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"beginner_glade", name:"Beginner Themed Glade (Rabbit Peak)", category:"Lifts & Terrain",
+    desc:"New novice glade area to right of Rabbit Peak. +1.6 ac novice terrain. Target 2026.",
+    status:"planned", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:40, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+
+  // ===== BUILDINGS & FACILITIES =====
+  {
+    id:"guest_svc_bldg", name:"20,000 SF Guest Services Building", category:"Buildings & Facilities",
+    desc:"New permanent building, lower Ponderosa. F&B, retail, rentals, guest services. ~550 new seats. NEPA approved (part of 30K SF).",
+    status:"planned", nepa:true, stratYear:2028,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:1925, opDays:0, seats:550
+  },
+  {
+    id:"rabbit_peak_bldg", name:"Rabbit Peak Building (10,000 SF)", category:"Buildings & Facilities",
+    desc:"Beginner zone services: ski school, rentals, concessions. ~40 seats. NEPA approved (part of 30K SF).",
+    status:"planned", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:140, opDays:0, seats:40
+  },
+  {
+    id:"fb_building", name:"F&B Building (20,000 SF)", category:"Buildings & Facilities",
+    desc:"Dedicated food & beverage facility, base area. ~800 new seats. In MDP; requires additional NEPA.",
+    status:"nepa", nepa:false, stratYear:2030,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:2800, opDays:0, seats:800
+  },
+  {
+    id:"mid_mtn_lodge", name:"Mid-Mountain Lodge (5,600 SF)", category:"Buildings & Facilities",
+    desc:"Lodge/F&B/patrol at mid-mountain. ~175 seats at 4.0 turnover. Requires NEPA.",
+    status:"nepa", nepa:false, stratYear:2028,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:700, opDays:0, seats:175
+  },
+  {
+    id:"summit_facility", name:"Summit Facility (1,000 SF)", category:"Buildings & Facilities",
+    desc:"Small lodge/F&B at summit tram top. ~35 seats at 3.0 turnover. Requires NEPA.",
+    status:"nepa", nepa:false, stratYear:2029,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:105, opDays:0, seats:35
+  },
+  {
+    id:"westbowl_fb", name:"Westbowl Ski-In/Ski-Out F&B", category:"Buildings & Facilities",
+    desc:"On-mountain F&B experience in Pod 8 area. ~30 seats. Target Winter 2026/2027.",
+    status:"planned", nepa:true, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:120, opDays:0, seats:30
+  },
+  {
+    id:"bleachers", name:"Bleachers + Concessions (Rabbit Peak)", category:"Buildings & Facilities",
+    desc:"Parental viewing area with concessions adjacent to beginner zone. ~25 seats.",
+    status:"planned", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:88, opDays:0, seats:25
+  },
+  {
+    id:"septic", name:"Ponderosa Septic System", category:"Buildings & Facilities",
+    desc:"Enables restrooms and future buildings in Ponderosa base area. Permits submitted. Tank by Jensen Precast.",
+    status:"construction", nepa:true, stratYear:2025,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+
+  // ===== PARKING & ACCESS =====
+  {
+    id:"parking_1000", name:"Parking Expansion (+1,000 Spaces)", category:"Parking & Access",
+    desc:"Expand from 1,300 to 2,300 total spaces. Required to support CCC growth. Plan due March 2026.",
+    status:"planned", nepa:true, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:1640, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"satellite_parking", name:"Satellite Parking / Remote Lots", category:"Parking & Access",
+    desc:"Additional remote parking to support 3,300+ daily skiers by 2029 and 5,000 future. Requires shuttle.",
+    status:"planned", nepa:false, stratYear:2029,
+    liftCCC:0, trailCCC:0, parkingCCC:1000, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"shuttle", name:"Transit / Shuttle Service", category:"Parking & Access",
+    desc:"Shuttle from satellite lots or Las Vegas park-and-ride. Each bus = 35 guests, displaces 4.5 car spaces.",
+    status:"planned", nepa:false, stratYear:2030,
+    liftCCC:0, trailCCC:0, parkingCCC:500, fbCCC:0, opDays:0, seats:0
+  },
+
+  // ===== SNOWMAKING & WATER =====
+  {
+    id:"snow_17m", name:"Snowmaking: 13.6M → 17M Gallons", category:"Snowmaking & Water",
+    desc:"FY26 target. Earlier openings, more terrain coverage. Enables 140-day season + Christmas.",
+    status:"construction", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:5, seats:0
+  },
+  {
+    id:"allweather", name:"All-Weather Snowmaking System", category:"Snowmaking & Water",
+    desc:"Temperature-independent snow production. Guarantees all lifts open for Christmas Holiday. Target Fall 2026.",
+    status:"planned", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:10, seats:0
+  },
+  {
+    id:"pumphouse", name:"Pump House Upgrade to 2,000 GPM", category:"Snowmaking & Water",
+    desc:"Major pump house capacity increase with matching fan gun fleet expansion. Target Fall 2026.",
+    status:"planned", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:3, seats:0
+  },
+  {
+    id:"snow_18m", name:"Snowmaking: 17M → 18M Gallons", category:"Snowmaking & Water",
+    desc:"FY27 incremental expansion. Supports late-season skiing into May.",
+    status:"planned", nepa:true, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:3, seats:0
+  },
+  {
+    id:"snow_20m", name:"Snowmaking: 18M → 20M Gallons", category:"Snowmaking & Water",
+    desc:"FY28 expansion. Consistent before-Thanksgiving to late-April season.",
+    status:"planned", nepa:true, stratYear:2028,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:5, seats:0
+  },
+  {
+    id:"water_storage", name:"Water Supply / Storage Expansion", category:"Snowmaking & Water",
+    desc:"Ponds, reservoirs, water rights to support growth beyond 16M gal limit. Critical constraint.",
+    status:"planned", nepa:false, stratYear:2028,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"culinary_tank", name:"Culinary Water Tank Replacement", category:"Snowmaking & Water",
+    desc:"Replace aging potable water tank. NEPA approved. Supports base area expansion.",
+    status:"planned", nepa:true, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"snow_55m", name:"Snowmaking: 20M → 55M Gallons", category:"Snowmaking & Water",
+    desc:"Transformational expansion by FY30. Full-mountain coverage. Requires grid power + massive water supply.",
+    status:"planned", nepa:false, stratYear:2030,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:15, seats:0
+  },
+
+  // ===== POWER & INFRASTRUCTURE =====
+  {
+    id:"generator_plan", name:"Phased Generator / Power Plan", category:"Power & Infrastructure",
+    desc:"Reliable interim power solution until grid. Replaces undersized aging diesel generators.",
+    status:"planned", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"ev_charging", name:"EV Charging Stations / UNIFI", category:"Power & Infrastructure",
+    desc:"Dual-purpose: guest amenity + supplemental power for resort operations.",
+    status:"planned", nepa:true, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"grid_power", name:"Grid Power Connection", category:"Power & Infrastructure",
+    desc:"Connect to NV Energy grid. Eliminates diesel dependency. Enables full snowmaking & lift expansion. Target 2035.",
+    status:"planned", nepa:false, stratYear:2035,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:5, seats:0
+  },
+  {
+    id:"cell_service", name:"Cell Phone Service", category:"Power & Infrastructure",
+    desc:"Third-party cell tower/DAS installation. Mobile ticketing, safety, social media. Target 2026.",
+    status:"planned", nepa:false, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"erosion", name:"Erosion Control Plan", category:"Power & Infrastructure",
+    desc:"Protect base area from ski run erosion. Begins Oct 2025.",
+    status:"planned", nepa:true, stratYear:2025,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"howitzer_exit", name:"Howitzer Program Exit Plan", category:"Power & Infrastructure",
+    desc:"Transition from artillery to lift-served avalanche control. Submit plan by Spring 2027.",
+    status:"planned", nepa:false, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+
+  // ===== SUMMER ACTIVITIES =====
+  {
+    id:"mtb_trails", name:"Mountain Bike Trails (12 mi)", category:"Summer Activities",
+    desc:"NEPA approved. 12 miles by end of Summer 2026. First trail opens Aug 15, 2026.",
+    status:"planned", nepa:true, stratYear:2026,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"hiking_trail", name:"Lift-Served Hiking Trail (Sherwood)", category:"Summer Activities",
+    desc:"Dual-use trail base to top of Sherwood. Opens Oct 20, 2025. Year-round access.",
+    status:"planned", nepa:true, stratYear:2025,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"via_ferrata", name:"Via Ferrata", category:"Summer Activities",
+    desc:"Protected climbing route. Cost estimates by Sept 2025.",
+    status:"planned", nepa:false, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"zipline", name:"Zipline (Two-Span)", category:"Summer Activities",
+    desc:"NEPA approved. Viability study by Sept 2025.",
+    status:"planned", nepa:true, stratYear:2027,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+  {
+    id:"mtn_coaster", name:"Mountain Coaster", category:"Summer Activities",
+    desc:"NEPA approved. Lower priority. 200-400 riders/hr capacity.",
+    status:"planned", nepa:true, stratYear:2029,
+    liftCCC:0, trailCCC:0, parkingCCC:0, fbCCC:0, opDays:0, seats:0
+  },
+];
+
+const YEARS = [];
+for (let y = 2025; y <= 2036; y++) YEARS.push(y);
+
+const STATUS_LABELS = {
+  existing: "Existing",
+  construction: "Under Construction",
+  planned: "Planned",
+  nepa: "NEPA Required"
+};
+const STATUS_CSS = {
+  existing: "status-existing",
+  construction: "status-construction",
+  planned: "status-planned",
+  nepa: "status-nepa"
+};
+
+// ============================================================
+// STATE
+// ============================================================
+let projectYears = {};
+PROJECTS.forEach(p => { projectYears[p.id] = ""; });
+
+// ============================================================
+// RENDERING
+// ============================================================
+function renderProjects() {
+  const el = document.getElementById("projectList");
+  const categories = [...new Set(PROJECTS.map(p => p.category))];
+  let html = '<div style="margin-bottom:10px;font-size:11px;color:var(--gray);">Assign a build year to each project. CCC updates automatically.</div>';
+
+  categories.forEach(cat => {
+    const catProjects = PROJECTS.filter(p => p.category === cat);
+    const id = cat.replace(/[^a-z]/gi, '');
+    html += `<div class="category">
+      <div class="category-header" onclick="toggleCategory('${id}')">
+        <span>${cat} (${catProjects.length})</span>
+        <span class="toggle" id="toggle_${id}">&#9660;</span>
+      </div>
+      <div class="category-body" id="cat_${id}">`;
+
+    catProjects.forEach(p => {
+      const impacts = [];
+      if (p.liftCCC) impacts.push(`<span class="impact-badge impact-lift">Lift ${p.liftCCC>0?'+':''}${p.liftCCC}</span>`);
+      if (p.trailCCC) impacts.push(`<span class="impact-badge impact-trail">Trail ${p.trailCCC>0?'+':''}${p.trailCCC}</span>`);
+      if (p.parkingCCC) impacts.push(`<span class="impact-badge impact-parking">Park ${p.parkingCCC>0?'+':''}${p.parkingCCC}</span>`);
+      if (p.fbCCC) impacts.push(`<span class="impact-badge impact-fb">F&B ${p.fbCCC>0?'+':''}${p.fbCCC}</span>`);
+      if (p.opDays) impacts.push(`<span class="impact-badge impact-ops">+${p.opDays} days</span>`);
+
+      const selClass = projectYears[p.id] ? 'set' : '';
+      html += `<div class="project-row">
+        <div class="project-name" title="${p.desc}">
+          <div class="name">${p.name}</div>
+          <div class="desc">${p.desc}</div>
+        </div>
+        <div class="project-status ${STATUS_CSS[p.status]}">${STATUS_LABELS[p.status]}</div>
+        <div class="project-impacts">${impacts.join('')}</div>
+        <select class="year-select ${selClass}" onchange="setYear('${p.id}', this.value)" id="sel_${p.id}">
+          <option value="">--</option>
+          ${YEARS.map(y => `<option value="${y}" ${projectYears[p.id]==y?'selected':''}>${y}</option>`).join('')}
+        </select>
+      </div>`;
+    });
+    html += '</div></div>';
+  });
+  el.innerHTML = html;
+}
+
+function toggleCategory(id) {
+  const body = document.getElementById('cat_' + id);
+  const toggle = document.getElementById('toggle_' + id);
+  body.classList.toggle('collapsed');
+  toggle.innerHTML = body.classList.contains('collapsed') ? '&#9654;' : '&#9660;';
+}
+
+function setYear(projectId, year) {
+  projectYears[projectId] = year ? parseInt(year) : "";
+  const sel = document.getElementById('sel_' + projectId);
+  if (sel) sel.className = 'year-select' + (year ? ' set' : '');
+  renderResults();
+}
+
+function resetAll() {
+  PROJECTS.forEach(p => { projectYears[p.id] = ""; });
+  renderProjects();
+  renderResults();
+}
+
+function autoFillStrategicPlan() {
+  PROJECTS.forEach(p => {
+    if (p.stratYear) projectYears[p.id] = p.stratYear;
+  });
+  renderProjects();
+  renderResults();
+}
+
+// ============================================================
+// CCC CALCULATIONS
+// ============================================================
+function calculateCCC() {
+  const results = [];
+  YEARS.forEach(year => {
+    let liftDelta = 0, trailDelta = 0, parkDelta = 0, fbDelta = 0, opDaysDelta = 0;
+    let completedProjects = [];
+
+    PROJECTS.forEach(p => {
+      if (projectYears[p.id] && projectYears[p.id] <= year) {
+        liftDelta += p.liftCCC || 0;
+        trailDelta += p.trailCCC || 0;
+        parkDelta += p.parkingCCC || 0;
+        fbDelta += p.fbCCC || 0;
+        opDaysDelta += p.opDays || 0;
+      }
+      if (projectYears[p.id] === year) {
+        completedProjects.push(p.name);
+      }
+    });
+
+    const lift = BASELINE.liftCCC + liftDelta;
+    const trail = BASELINE.trailCCC + trailDelta;
+    const park = BASELINE.parkingCCC + parkDelta;
+    const fb = BASELINE.fbCCC + fbDelta;
+    const opDays = BASELINE.operatingDays + opDaysDelta;
+
+    const components = { lift, trail, park, fb };
+    const overall = Math.min(lift, trail, park, fb);
+    const binding = Object.entries(components).reduce((a, b) => a[1] <= b[1] ? a : b)[0];
+
+    const visits = Math.round(overall * BASELINE.utilizationRate * opDays);
+    const revenue = visits * BASELINE.rpsv;
+
+    results.push({
+      year, lift, trail, park, fb, overall, binding, opDays,
+      visits, revenue, completedProjects
+    });
+  });
+  return results;
+}
+
+// ============================================================
+// RESULTS RENDERING
+// ============================================================
+function renderResults() {
+  const data = calculateCCC();
+  const el = document.getElementById("resultsPanel");
+  const current = data.find(d => d.year === 2026) || data[1];
+  const final = data[data.length - 1];
+  const maxCCC = Math.max(...data.map(d => d.overall));
+
+  // Count assigned projects
+  const assigned = PROJECTS.filter(p => projectYears[p.id]).length;
+  const totalLift = BASELINE.liftCCC + PROJECTS.reduce((s,p) => s + (projectYears[p.id] ? (p.liftCCC||0) : 0), 0);
+
+  let html = '';
+
+  // Summary cards
+  html += `<div class="results-section"><h3>Summary</h3>
+    <div class="summary-cards">
+      <div class="summary-card"><div class="label">Projects Assigned</div><div class="value">${assigned}/${PROJECTS.length}</div><div class="sub">of total MDP projects</div></div>
+      <div class="summary-card highlight"><div class="label">Peak CCC</div><div class="value green">${maxCCC.toLocaleString()}</div><div class="sub">guests/day (${((maxCCC/BASELINE.liftCCC-1)*100).toFixed(0)}% over baseline)</div></div>
+      <div class="summary-card"><div class="label">Peak Annual Visits</div><div class="value">${Math.max(...data.map(d=>d.visits)).toLocaleString()}</div><div class="sub">at ${BASELINE.utilizationRate*100}% utilization</div></div>
+    </div>
+  </div>`;
+
+  // Chart
+  html += `<div class="results-section"><h3>CCC by Year</h3>
+    <div class="chart-container"><canvas id="cccChart" height="220"></canvas></div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-color" style="background:#2962a3"></div>Lift CCC</div>
+      <div class="legend-item"><div class="legend-color" style="background:#228b22"></div>Trail CCC</div>
+      <div class="legend-item"><div class="legend-color" style="background:#d27814"></div>Parking CCC</div>
+      <div class="legend-item"><div class="legend-color" style="background:#c62828"></div>F&B CCC</div>
+      <div class="legend-item"><div class="legend-color" style="background:var(--navy)"></div>Overall (MIN)</div>
+    </div>
+  </div>`;
+
+  // CCC Table
+  html += `<div class="results-section"><h3>Component Detail</h3>
+    <table class="ccc-table">
+      <thead><tr>
+        <th>Year</th><th>Lift</th><th>Trail</th><th>Parking</th><th>F&B</th><th>Overall CCC</th><th>Op Days</th><th>Est. Visits</th><th>Est. Revenue</th>
+      </tr></thead><tbody>`;
+
+  data.forEach(d => {
+    const components = {lift:d.lift, trail:d.trail, park:d.park, fb:d.fb};
+    const minVal = d.overall;
+    html += `<tr>
+      <td class="year-col">${d.year}</td>
+      <td class="${d.lift===minVal?'binding':''}">${d.lift.toLocaleString()}</td>
+      <td class="${d.trail===minVal?'binding':''}">${d.trail.toLocaleString()}</td>
+      <td class="${d.park===minVal?'binding':''}">${d.park.toLocaleString()}</td>
+      <td class="${d.fb===minVal?'binding':''}">${d.fb.toLocaleString()}</td>
+      <td class="overall">${d.overall.toLocaleString()}</td>
+      <td>${d.opDays}</td>
+      <td>${d.visits.toLocaleString()}</td>
+      <td>$${(d.revenue/1e6).toFixed(1)}M</td>
+    </tr>`;
+  });
+  html += '</tbody></table><div style="font-size:9px;color:var(--gray);margin-top:4px;">Red cells = binding constraint (lowest CCC component). Visits = CCC × 34.2% utilization × operating days. Revenue = visits × $72.38 RPSV.</div></div>';
+
+  // Projects by year timeline
+  html += `<div class="results-section"><h3>Project Timeline</h3>`;
+  YEARS.forEach(y => {
+    const projs = PROJECTS.filter(p => projectYears[p.id] === y);
+    if (projs.length > 0) {
+      html += `<div class="year-projects"><h4>${y} (${projs.length} project${projs.length>1?'s':''})</h4><div class="proj-list">`;
+      projs.forEach(p => {
+        const impacts = [];
+        if (p.liftCCC) impacts.push(`Lift ${p.liftCCC>0?'+':''}${p.liftCCC}`);
+        if (p.trailCCC) impacts.push(`Trail ${p.trailCCC>0?'+':''}${p.trailCCC}`);
+        if (p.parkingCCC) impacts.push(`Pkg ${p.parkingCCC>0?'+':''}${p.parkingCCC}`);
+        if (p.fbCCC) impacts.push(`F&B ${p.fbCCC>0?'+':''}${p.fbCCC}`);
+        if (p.opDays) impacts.push(`+${p.opDays} days`);
+        const impactStr = impacts.length ? ` (${impacts.join(', ')})` : '';
+        html += `<div class="proj-item">${p.name}${impactStr}</div>`;
+      });
+      html += '</div></div>';
+    }
+  });
+  html += '</div>';
+
+  el.innerHTML = html;
+  drawChart(data);
+}
+
+// ============================================================
+// CHART
+// ============================================================
+function drawChart(data) {
+  const canvas = document.getElementById("cccChart");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = 220 * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '220px';
+  ctx.scale(dpr, dpr);
+
+  const W = rect.width;
+  const H = 220;
+  const pad = { top:20, right:15, bottom:30, left:50 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  const maxVal = Math.max(...data.flatMap(d => [d.lift, d.trail, d.park, d.fb])) * 1.1;
+  const barGroupW = plotW / data.length;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid lines
+  ctx.strokeStyle = '#eee';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.top + plotH - (plotH * i / 5);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
+    ctx.fillStyle = '#999'; ctx.font = '9px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(Math.round(maxVal * i / 5).toLocaleString(), pad.left - 5, y + 3);
+  }
+
+  // Lines for each component
+  const series = [
+    { key:'lift', color:'#2962a3' },
+    { key:'trail', color:'#228b22' },
+    { key:'park', color:'#d27814' },
+    { key:'fb', color:'#c62828' },
+  ];
+
+  series.forEach(s => {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    data.forEach((d, i) => {
+      const x = pad.left + barGroupW * i + barGroupW / 2;
+      const y = pad.top + plotH - (plotH * d[s.key] / maxVal);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // Overall CCC bars + line
+  ctx.strokeStyle = 'var(--navy)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  data.forEach((d, i) => {
+    const x = pad.left + barGroupW * i + barGroupW / 2;
+    const y = pad.top + plotH - (plotH * d.overall / maxVal);
+    const barW = barGroupW * 0.5;
+    const barH = plotH * d.overall / maxVal;
+
+    // Bar
+    ctx.fillStyle = d.overall > BASELINE.trailCCC ? 'rgba(41,98,163,0.25)' : 'rgba(180,40,40,0.15)';
+    ctx.fillRect(x - barW/2, pad.top + plotH - barH, barW, barH);
+
+    // Line
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+
+    // Value label
+    ctx.fillStyle = '#142850';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(d.overall.toLocaleString(), x, y - 5);
+  });
+  ctx.strokeStyle = '#142850';
+  ctx.stroke();
+
+  // X axis labels
+  ctx.fillStyle = '#666';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'center';
+  data.forEach((d, i) => {
+    const x = pad.left + barGroupW * i + barGroupW / 2;
+    ctx.fillText(d.year, x, H - 8);
+  });
+
+  // Dots
+  data.forEach((d, i) => {
+    const x = pad.left + barGroupW * i + barGroupW / 2;
+    const y = pad.top + plotH - (plotH * d.overall / maxVal);
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#142850';
+    ctx.fill();
+  });
+}
+
+// ============================================================
+// INIT
+// ============================================================
+renderProjects();
+renderResults();
+window.addEventListener('resize', () => { renderResults(); });
+</script>
+</body>
+</html>
